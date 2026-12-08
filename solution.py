@@ -8,6 +8,8 @@ import matplotlib.pyplot as plt
 OUT = 'lab2_results'
 os.makedirs(OUT, exist_ok=True)
 
+
+# Учёт вычислений функции без классов.
 def make_counter(func, a, b, budget=None):
     if budget is not None and budget < 3:
         raise ValueError('Бюджет должен быть не меньше 3')
@@ -15,6 +17,7 @@ def make_counter(func, a, b, budget=None):
     value(data, a)
     value(data, b)
     return data
+
 
 def value(data, x, final=False):
     if x in data['cache']:
@@ -28,11 +31,13 @@ def value(data, x, final=False):
     data['nf'] += 1
     return result
 
+
 def can_count(data, *points):
     if data['budget'] is None:
         return True
     missing = {x for x in points if x not in data['cache']}
     return data['nf'] + len(missing) <= data['budget'] - 1
+
 
 def finish(method, data, a, b, steps, history, reason):
     x = (a + b) / 2
@@ -43,13 +48,14 @@ def finish(method, data, a, b, steps, history, reason):
         'reason': reason, 'history': history, 'L': b - a
     }
 
+
 def grid(func, a, b, eps=1e-4, budget=None, cap=100000):
     ev = make_counter(func, a, b, budget)
     planned = max(2, math.ceil((b - a) / eps) + 1)
     if budget is None and planned > cap:
         return {'method': 'grid', 'x': math.nan, 'fx': math.nan, 'a': a, 'b': b,
                 'iterations': 0, 'nf': ev['nf'], 'reason': 'grid_limit_exceeded',
-                'history': [], 'L': b-a}
+                'history': [], 'L': b-a, 'planned_nodes': planned}
     n = min(planned, cap) if budget is None else min(planned, budget - 1)
     n = max(2, n)
     xs = [a + (b - a) * i / (n - 1) for i in range(n)]
@@ -68,8 +74,14 @@ def grid(func, a, b, eps=1e-4, budget=None, cap=100000):
     history = [{'k': 0, 'a': a, 'b': b, 'c': xs[best_i], 'd': None,
                 'fc': best_val, 'fd': None, 'new_a': low, 'new_b': high,
                 'step': 'grid'}]
-    reason = 'accuracy' if high - low <= 2 * eps else ('budget' if budget is not None else 'grid_limit_exceeded')
-    return finish('grid', ev, low, high, n, history, reason)
+    # Учитываем погрешность хранения чисел с плавающей точкой.
+    tolerance = 16 * math.ulp(max(abs(low), abs(high), 1.0))
+    reached = high - low <= 2 * eps + tolerance
+    reason = 'accuracy' if reached else ('budget' if budget is not None else 'grid_resolution')
+    result = finish('grid', ev, low, high, n, history, reason)
+    result['planned_nodes'] = planned
+    return result
+
 
 def dichotomy(func, a, b, eps=1e-4, budget=None, delta=None, maxiter=10000):
     ev = make_counter(func, a, b, budget)
@@ -100,6 +112,7 @@ def dichotomy(func, a, b, eps=1e-4, budget=None, delta=None, maxiter=10000):
     if len(history) >= maxiter and b - a > 2 * eps:
         reason = 'maxiter'
     return finish('dichotomy', ev, a, b, len(history), history, reason)
+
 
 def golden(func, a, b, eps=1e-4, budget=None, maxiter=10000):
     ev = make_counter(func, a, b, budget)
@@ -145,11 +158,13 @@ def golden(func, a, b, eps=1e-4, budget=None, maxiter=10000):
         reason = 'maxiter'
     return finish('golden', ev, a, b, len(history), history, reason)
 
+
 def fibonacci_numbers(n):
     fs = [0, 1]
     for _ in range(n - 1):
         fs.append(fs[-1] + fs[-2])
     return fs
+
 
 def fibonacci(func, a, b, eps=1e-4, budget=None, maxiter=10000):
     ev = make_counter(func, a, b, budget)
@@ -226,6 +241,7 @@ def fibonacci(func, a, b, eps=1e-4, budget=None, maxiter=10000):
     if len(history) >= maxiter and b - a > 2 * eps:
         reason = 'maxiter'
     return finish('fibonacci', ev, a, b, len(history), history, reason)
+
 
 def brent(func, a, b, eps=1e-4, budget=None, maxiter=10000):
     ev = make_counter(func, a, b, budget)
@@ -306,26 +322,34 @@ R = 0.4
 def f1(x):
     return x
 
+
 def f2(x):
     return -x
+
 
 def f3(x):
     return (x - C) ** 2
 
+
 def f4(x):
     return abs(x - C)
+
 
 def f5(x):
     return (x - C) ** 4
 
+
 def f6(x):
     return max(abs(x - C) - R, 0) ** 2
+
 
 def f0(x):
     return 1.0
 
+
 def f_boundary(x):
     return (x - 2) ** 2
+
 
 FUNCTIONS = {
     'f1_x': f1,
@@ -337,6 +361,7 @@ FUNCTIONS = {
     'f0_constant': f0,
     'f_boundary': f_boundary,
 }
+
 
 def reference(name, a=-2, b=2):
     if name == 'f1_x':
@@ -351,11 +376,13 @@ def reference(name, a=-2, b=2):
         return 0.0, b, b
     return 0.0, C, C
 
+
 def metrics(res, name, interval=(-2, 2)):
     fstar, lo, hi = reference(name, *interval)
     ex = max(lo - res['x'], 0, res['x'] - hi) if math.isfinite(res['x']) else math.nan
     ef = res['fx'] - fstar
     return ex, ef
+
 
 def save_csv(file, rows):
     if not rows:
@@ -365,12 +392,14 @@ def save_csv(file, rows):
         writer.writeheader()
         writer.writerows(rows)
 
+
 def row_of(res, name, setting, interval=(-2, 2)):
     ex, ef = metrics(res, name, interval)
     return {'function': name, 'method': res['method'], 'setting': setting,
             'Nf': res['nf'], 'iterations': res['iterations'], 'L': res['L'],
             'x': res['x'], 'fx': res['fx'], 'Ex': ex, 'Ef': ef,
-            'stop_reason': res['reason']}
+            'stop_reason': res['reason'], 'planned_nodes': res.get('planned_nodes', '')}
+
 
 def plot_lines(x, series, file, xlabel, ylabel, logx=False, logy=False):
     plt.figure(figsize=(9, 5))
@@ -387,6 +416,7 @@ def plot_lines(x, series, file, xlabel, ylabel, logx=False, logy=False):
     plt.tight_layout()
     plt.savefig(os.path.join(OUT, file), dpi=190)
     plt.close()
+
 
 def main():
     print('ЛР 2: поиск минимума без производной')
@@ -426,6 +456,28 @@ def main():
         plot_lines([1e-2, 1e-4, 1e-6], {'Nf': [r['Nf'] for r in subset]},
                    '04_Nf_' + method + '.png', 'eps', 'Nf', logx=True)
 
+    # Пункт 4.4: итоговая длина и ошибка по аргументу от числа вычислений.
+    for measure_name, column, label in (('L', 'L', 'L'), ('Ex', 'Ex', 'Ex')):
+        plt.figure(figsize=(9, 5))
+        for method in ('grid', 'dichotomy', 'golden', 'fibonacci'):
+            chosen = []
+            for row in accuracy_rows:
+                if row['method'] == method and row['function'] == 'f3_square':
+                    if row['stop_reason'] == 'accuracy' and math.isfinite(row[column]):
+                        chosen.append(row)
+            if chosen:
+                chosen.sort(key=lambda row: row['Nf'])
+                plt.plot([r['Nf'] for r in chosen], [r[column] for r in chosen],
+                         marker='o', label=method)
+        plt.xlabel('Nf')
+        plt.ylabel(label)
+        plt.yscale('log')
+        plt.grid(True, alpha=.3)
+        plt.legend()
+        plt.tight_layout()
+        plt.savefig(os.path.join(OUT, '04_' + measure_name + '_vs_Nf_f3.png'), dpi=190)
+        plt.close()
+
     print('\nРаздел 4: постоянная функция и граничный минимум')
     special_rows = []
     for name in ('f0_constant', 'f_boundary'):
@@ -457,6 +509,18 @@ def main():
     plt.plot(xs, [g(x) for x in xs]); plt.axvline(1.2, ls='--', color='gray')
     plt.xlabel('x'); plt.ylabel('g(x)'); plt.grid(True, alpha=.3)
     plt.tight_layout(); plt.savefig(os.path.join(OUT, '05_nonunimodal_function.png'), dpi=190); plt.close()
+    # Отдельный график для второго отрезка из пункта 5.1.
+    right_xs = [.5 + 1.5 * i / 600 for i in range(601)]
+    plt.figure(figsize=(9, 5))
+    plt.plot(right_xs, [g(x) for x in right_xs])
+    plt.axvline(1.2, ls='--', color='gray')
+    plt.xlabel('x')
+    plt.ylabel('g(x)')
+    plt.grid(True, alpha=.3)
+    plt.tight_layout()
+    plt.savefig(os.path.join(OUT, '05_nonunimodal_right.png'), dpi=190)
+    plt.close()
+    first_rows = []
     nonuni_rows = []
     for a, b in ((-2, 2), (.5, 2)):
         for method in ('grid', 'dichotomy', 'golden', 'fibonacci'):
@@ -471,9 +535,16 @@ def main():
                   'Ex': abs(res['x'] - 1.2), 'Ef': res['fx'],
                   'first_exclusion_step': lost, 'reason': res['reason']}
             nonuni_rows.append(rr)
+            if method != 'grid' and res['history']:
+                h = res['history'][0]
+                first_rows.append({'interval': f'[{a},{b}]', 'method': method,
+                                   'c': h['c'], 'd': h['d'], 'fc': h['fc'], 'fd': h['fd'],
+                                   'new_a': h['new_a'], 'new_b': h['new_b'],
+                                   'excluded_global': not h['new_a'] <= 1.2 <= h['new_b']})
             if method != 'grid':
                 save_csv('05_history_' + method + '_' + ('full' if a < 0 else 'right') + '.csv', res['history'])
     save_csv('05_nonunimodal.csv', nonuni_rows)
+    save_csv('05_first_comparisons.csv', first_rows)
 
     print('\nРаздел 6: масштабирование')
     scale_rows = []
@@ -516,6 +587,7 @@ def main():
     for r in brent_rows:
         print(r['function'], r['method'], r['setting'], 'Nf=', r['Nf'], 'Ex=', r['Ex'], 'L=', r['L'], r['stop_reason'])
     print('\nГотово. В каталоге lab2_results находятся таблицы и графики.')
+
 
 if __name__ == '__main__':
     main()
