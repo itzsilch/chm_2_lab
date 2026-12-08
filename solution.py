@@ -9,7 +9,6 @@ OUT = 'lab2_results'
 os.makedirs(OUT, exist_ok=True)
 
 
-# Учёт вычислений функции без классов.
 def make_counter(func, a, b, budget=None):
     if budget is not None and budget < 3:
         raise ValueError('Бюджет должен быть не меньше 3')
